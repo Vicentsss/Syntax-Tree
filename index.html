@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SyntaxTree Studio — Academic Syntax Tree Generator</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fonts: Inter for UI, STIX Two Text / Georgia / Times for Academic Tree -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=STIX+Two+Text:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                        serif: ['"STIX Two Text"', 'Georgia', '"Times New Roman"', 'serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Subtle academic dot grid for the tree canvas */
+        .dot-grid {
+            background-color: #ffffff;
+            background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+        /* Custom scrollbar for sidebar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* Smooth transitions for canvas */
+        #tree-viewport {
+            cursor: grab;
+        }
+        #tree-viewport:active {
+            cursor: grabbing;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans h-screen flex flex-col overflow-hidden">
+
+    <!-- Top Header -->
+    <header class="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex items-center justify-between shrink-0 z-20 shadow-sm">
+        <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md shadow-indigo-200">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                    <circle cx="12" cy="5" r="2.5"/>
+                    <circle cx="6" cy="18" r="2.5"/>
+                    <circle cx="18" cy="18" r="2.5"/>
+                    <path stroke-linecap="round" d="M12 7.5v3.5m0 0L6 15.5m6-4.5l6 4.5"/>
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-base sm:text-lg font-bold text-slate-900 tracking-tight leading-none">SyntaxTree Studio</h1>
+                <p class="text-[11px] sm:text-xs text-slate-500 mt-0.5">Academic Syntax Diagram Generator • Mô phỏng cây cú pháp</p>
+            </div>
+        </div>
+
+        <!-- Export & Copy Actions -->
+        <div class="flex items-center gap-1.5 sm:gap-2">
+            <button onclick="copyBracketNotation()" class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition cursor-pointer" title="Copy Labeled Bracket Notation">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                Copy Brackets
+            </button>
+            <button onclick="copyLatexForest()" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition cursor-pointer" title="Copy LaTeX forest package code">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>
+                LaTeX
+            </button>
+            <button onclick="downloadSVG()" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition cursor-pointer" title="Download editable vector SVG">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                SVG
+            </button>
+            <button onclick="downloadPNG()" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition cursor-pointer" title="Download high-res 2x PNG">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                PNG (2x)
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+        <!-- Left Sidebar: Controls, Input & Explanation -->
+        <aside class="w-full lg:w-[400px] xl:w-[430px] bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col shrink-0 max-h-[48vh] lg:max-h-full overflow-y-auto z-10">
+            
+            <!-- Mode Tabs -->
+            <div class="p-4 pb-0">
+                <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl">
+                    <button id="tab-ai" onclick="switchTab('ai')" class="py-2 px-3 text-xs font-semibold rounded-lg bg-white text-indigo-700 shadow-sm transition cursor-pointer">
+                        AI Sentence Analyzer
+                    </button>
+                    <button id="tab-bracket" onclick="switchTab('bracket')" class="py-2 px-3 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer">
+                        Bracket Editor
+                    </button>
+                </div>
+            </div>
+
+            <!-- Panel 1: AI Sentence Analyzer -->
+            <div id="panel-ai" class="p-4 space-y-4">
+                <div>
+                    <label for="sentence-input" class="block text-xs font-semibold text-slate-700 mb-1.5">
+                        English Sentence <span class="font-normal text-slate-400">(Nhập câu cần phân tích)</span>
+                    </label>
+                    <textarea id="sentence-input" rows="2" placeholder="e.g., What did the cat chase?" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition resize-none">What did the cat chase?</textarea>
+                </div>
+
+                <!-- Framework Selector -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">
+                        Syntactic Framework <span class="font-normal text-slate-400">(Khung lý thuyết)</span>
+                    </label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <label class="cursor-pointer">
+                            <input type="radio" name="framework" value="Hue Grammar" class="peer sr-only" checked>
+                            <div class="p-2.5 text-center rounded-xl border border-slate-200 bg-white peer-checked:border-indigo-600 peer-checked:bg-indigo-50/70 peer-checked:text-indigo-700 transition">
+                                <div class="text-xs font-semibold">Huế Grammar (ĐHNN Huế)</div>
+                                <div class="text-[10px] text-slate-500 mt-0.5">S', Pred.P/VP, Aux, Q, 0, (t)</div>
+                            </div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="framework" value="Traditional" class="peer sr-only">
+                            <div class="p-2.5 text-center rounded-xl border border-slate-200 bg-white peer-checked:border-indigo-600 peer-checked:bg-indigo-50/70 peer-checked:text-indigo-700 transition">
+                                <div class="text-xs font-semibold">Traditional</div>
+                                <div class="text-[10px] text-slate-500 mt-0.5">S, NP, VP, PP</div>
+                            </div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="framework" value="X-bar" class="peer sr-only">
+                            <div class="p-2.5 text-center rounded-xl border border-slate-200 bg-white peer-checked:border-indigo-600 peer-checked:bg-indigo-50/70 peer-checked:text-indigo-700 transition">
+                                <div class="text-xs font-semibold">X-bar</div>
+                                <div class="text-[10px] text-slate-500 mt-0.5">Spec, X', XP</div>
+                            </div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="framework" value="Minimalist" class="peer sr-only">
+                            <div class="p-2.5 text-center rounded-xl border border-slate-200 bg-white peer-checked:border-indigo-600 peer-checked:bg-indigo-50/70 peer-checked:text-indigo-700 transition">
+                                <div class="text-xs font-semibold">Minimalist</div>
+                                <div class="text-[10px] text-slate-500 mt-0.5">CP, TP, DP</div>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Optional Course Notes -->
+                <div>
+                    <label for="course-notes" class="block text-xs font-semibold text-slate-700 mb-1.5">
+                        Course Notes <span class="font-normal text-slate-400">(Tùy chọn: vd "use DP", "show traces")</span>
+                    </label>
+                    <input id="course-notes" type="text" placeholder="e.g., show wh-movement traces, use AUX for modals..." class="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition">
+                </div>
+
+                <button id="analyze-btn" onclick="analyzeWithAI()" class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white text-sm font-semibold rounded-xl shadow-md shadow-indigo-200 flex items-center justify-center gap-2 transition cursor-pointer">
+                    <svg id="analyze-icon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                    <svg id="analyze-spinner" class="w-4 h-4 animate-spin hidden" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                    <span id="analyze-text">Generate Syntax Tree</span>
+                </button>
+
+                <!-- AI Explanation Box -->
+                <div id="explanation-box" class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-1.5">
+                    <div class="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                        <svg class="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        Structural Explanation (Giải thích cấu trúc)
+                    </div>
+                    <p id="explanation-text" class="text-xs text-slate-600 leading-relaxed">
+                        Câu hỏi Wh- (Wh-question) có cụm nghi vấn <strong>"What_i"</strong> di chuyển lên đầu câu (Spec-CP) để lại dấu vết <strong>t_i</strong> ở vị trí tân ngữ của động từ <em>chase</em>. Trợ động từ <strong>"did_j"</strong> cũng đảo lên vị trí C.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Panel 2: Bracket Notation Editor -->
+            <div id="panel-bracket" class="p-4 space-y-3 hidden">
+                <div class="flex items-center justify-between">
+                    <label for="bracket-input" class="text-xs font-semibold text-slate-700">
+                        Labeled Bracket Notation
+                    </label>
+                    <span id="bracket-status" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Valid</span>
+                </div>
+                <textarea id="bracket-input" rows="7" spellcheck="false" class="w-full p-3 font-mono text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition leading-relaxed"></textarea>
+                <div id="bracket-error" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg p-2.5"></div>
+                <label class="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer hover:bg-slate-100/80 transition">
+                    <span class="text-xs font-medium text-slate-700">Auto-Binarize (Tự động tách nếu &gt; 2 nhánh)</span>
+                    <input type="checkbox" id="opt-autobinarize" checked onchange="renderTree()" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 w-4 h-4">
+                </label>
+                <div class="bg-indigo-50/60 border border-indigo-100 rounded-xl p-3 text-[11px] text-slate-600 space-y-1">
+                    <div class="font-semibold text-indigo-800">Syntax Tips (Mẹo gõ nhanh):</div>
+                    <div>• Tam giác rút gọn (Triangle): dùng dấu <code class="bg-white px-1 rounded border">^</code> trước nhãn, vd <code class="bg-white px-1 rounded border">[^NP the old cat]</code></div>
+                    <div>• Ký hiệu rỗng & dấu vết: dùng <code class="bg-white px-1 rounded border">0</code> cho MĐQH ẩn, MĐQH rút gọn, hoặc vế đầu câu ghép có <code class="bg-white px-1 rounded border">S'</code>; dùng <code class="bg-white px-1 rounded border">(t)</code> cho trace.</div>
+                    <div>• Mũi tên di chuyển (Movement): đánh chỉ số <code class="bg-white px-1 rounded border">^1</code> / <code class="bg-white px-1 rounded border">_i</code> cho nút gốc và <code class="bg-white px-1 rounded border">[(t)^1]</code> / <code class="bg-white px-1 rounded border">(t)_i</code> cho dấu vết.</div>
+                </div>
+            </div>
+
+            <!-- Quick Example Presets -->
+            <div class="px-4 py-3 border-t border-slate-100 space-y-2">
+                <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Chương 13 — Ví dụ mẫu (ĐHNN Huế)</div>
+                <div class="flex flex-wrap gap-1.5" id="presets-container">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+
+            <!-- Diagram Display Settings -->
+            <div class="p-4 border-t border-slate-100 mt-auto space-y-3 bg-slate-50/50">
+                <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Appearance (Hiển thị)</div>
+                
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] text-slate-600 mb-1">Font Style</label>
+                        <select id="opt-font" onchange="renderTree()" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none">
+                            <option value="serif" selected>Serif (Times)</option>
+                            <option value="sans">Sans-serif (Inter)</option>
+                            <option value="mono">Monospace</option>
+                        </select>
+                    </div>
+                    <div class="flex flex-col justify-end space-y-1.5">
+                        <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                            <input type="checkbox" id="opt-arrows" checked onchange="renderTree()" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                            Movement arrows
+                        </label>
+                        <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                            <input type="checkbox" id="opt-terminals" checked onchange="renderTree()" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                            Terminal lines
+                        </label>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <div class="flex justify-between text-[11px] text-slate-600 mb-1">
+                            <span>Node spacing</span>
+                            <span id="val-spacing">34px</span>
+                        </div>
+                        <input id="opt-spacing" type="range" min="16" max="72" value="34" oninput="document.getElementById('val-spacing').textContent=this.value+'px'; renderTree();" class="w-full accent-indigo-600">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-[11px] text-slate-600 mb-1">
+                            <span>Level height</span>
+                            <span id="val-height">62px</span>
+                        </div>
+                        <input id="opt-height" type="range" min="40" max="100" value="62" oninput="document.getElementById('val-height').textContent=this.value+'px'; renderTree();" class="w-full accent-indigo-600">
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Right Canvas Area -->
+        <main class="flex-1 relative dot-grid overflow-hidden flex flex-col">
+            <!-- Binary Branching Status Badge -->
+            <div class="absolute top-4 right-4 z-10 flex items-center gap-2">
+                <span id="binary-badge" class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-sm">
+                    ✓ Binary (≤2 branches/node)
+                </span>
+            </div>
+            <!-- Viewport for Pan & Zoom -->
+            <div id="tree-viewport" class="flex-1 w-full h-full flex items-center justify-center overflow-hidden relative">
+                <div id="tree-transform-layer" style="transform: translate(0px, 0px) scale(1); transform-origin: center center;">
+                    <svg id="syntax-svg" xmlns="http://www.w3.org/2000/svg" class="overflow-visible select-none"></svg>
+                </div>
+            </div>
+
+            <!-- Floating Zoom Controls -->
+            <div class="absolute bottom-4 right-4 bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-lg p-1 flex items-center gap-1 z-10">
+                <button onclick="adjustZoom(-0.15)" class="p-2 text-slate-600 hover:text-indigo-600 hover:bg-slate-100 rounded-lg transition cursor-pointer" title="Zoom Out">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" d="M20 12H4"/></svg>
+                </button>
+                <span id="zoom-label" class="text-xs font-medium text-slate-700 w-12 text-center">100%</span>
+                <button onclick="adjustZoom(0.15)" class="p-2 text-slate-600 hover:text-indigo-600 hover:bg-slate-100 rounded-lg transition cursor-pointer" title="Zoom In">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" d="M12 4v16m8-8H4"/></svg>
+                </button>
+                <div class="w-px h-5 bg-slate-200 mx-0.5"></div>
+                <button onclick="resetView()" class="px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-indigo-600 hover:bg-slate-100 rounded-lg transition cursor-pointer" title="Reset View">
+                    Reset
+                </button>
+            </div>
+
+            <!-- Subtle Canvas Hint -->
+            <div class="absolute bottom-4 left-4 hidden sm:block text-[11px] text-slate-400 bg-white/80 backdrop-blur px-2.5 py-1 rounded-lg border border-slate-200/70">
+                Drag canvas to pan • Scroll to zoom
+            </div>
+        </main>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed top-16 right-6 bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-xl opacity-0 pointer-events-none transition-all duration-200 translate-y-2 z-50 flex items-center gap-2">
+        <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+        <span id="toast-msg">Copied!</span>
+    </div>
+
+    <script>
+        // ============================================================
+        // 1. STATE, PRESETS & INITIALIZATION
+        // ============================================================
+        let panX = 0, panY = 0, zoom = 1;
+        let isDragging = false, dragStartX = 0, dragStartY = 0;
+
+        const PRESETS = [
+            {
+                label: "Simple Declarative (Binary)",
+                sentence: "The boy bought the book from the bookstore.",
+                framework: "Hue Grammar",
+                brackets: "[S [NP [Det The] [N boy]] [VP [VP [V bought] [NP [Det the] [N book]]] [PP [Prep from] [NP [Det the] [N bookstore]]]]]",
+                explanation: "Tách nhị phân (không dùng V'): VP bao ngoài gồm VP bên trong (bought the book) và PP (from the bookstore)."
+            },
+            {
+                label: "He drives his car to work",
+                sentence: "He drives his car to work.",
+                framework: "Hue Grammar",
+                brackets: "[S [NP [Pro He]] [VP [VP [V drives] [NP [Det his] [N car]]] [PP [Prep to] [NP [N work]]]]]",
+                explanation: "'his' là Det (từ hạn định sở hữu) trong NP 'his car'. Cụm động từ lồng VP (drives his car) trước khi nối PP (to work)."
+            },
+            {
+                label: "Yes/No Question (Polar)",
+                sentence: "Can you make me a cambric shirt?",
+                framework: "Hue Grammar",
+                brackets: "[S [Q 0] [S' [C [Aux can_i]] [S [NP [Pro you]] [Pred.P/VP [Aux (t)_i] [VP [VP [V make] [NP [Pro me]]] [NP [Det a] [NP [N cambric] [N shirt]]]]]]]]",
+                explanation: "Câu hỏi Yes/No theo giáo trình ĐHNN Huế: trợ động từ 'can' đảo từ Aux lên C, để lại dấu vết (t) ở Aux và vẽ mũi tên cong. Dùng 0 dưới Q."
+            },
+            {
+                label: "Wh- Question",
+                sentence: "Which school should our children attend?",
+                framework: "Hue Grammar",
+                brackets: "[S [Q [NP_j [Det Which] [N school]]] [S' [C [Aux should_i]] [S [NP [Det our] [N children]] [Pred.P/VP [Aux (t)_i] [VP [V attend] [NP (t)_j]]]]]]",
+                explanation: "Câu hỏi Wh-: 'should' đảo từ Aux lên C, cụm 'Which school' di chuyển từ tân ngữ của 'attend' lên Q."
+            },
+            {
+                label: "Embedded Finite Clause",
+                sentence: "The police denied that Sharon's car had broken down.",
+                framework: "Hue Grammar",
+                brackets: "[S [NP [Det The] [N police]] [VP [V denied] [S' [C that] [S [NP [N Sharon's] [N car]] [Pred.P/VP [Aux had] [VP [V broken] [prt down]]]]]]]",
+                explanation: "Mệnh đề danh ngữ nhúng S' -> C S. Trợ động từ 'had' đặt dưới Aux. Phrasal verb 'broken down' tách thành V + prt."
+            },
+            {
+                label: "Embedded (Omitted C = 0)",
+                sentence: "Her mother told her to buy the meat.",
+                framework: "Hue Grammar",
+                brackets: "[S [NP [Det Her] [N mother]] [VP [V told] [S' [C 0] [S [NP [Pro her]] [Pred.P/VP [Aux to] [VP [V buy] [NP [Det the] [N meat]]]]]]]]",
+                explanation: "Mệnh đề nhúng không chia thì: giữ nút C với ký hiệu rỗng 0, từ 'to' đặt dưới Aux (không dùng I)."
+            },
+            {
+                label: "Relative Clause (Omitted C = 0)",
+                sentence: "The book I bought is good.",
+                framework: "Hue Grammar",
+                brackets: "[S [NP [NP [Det The] [N book]] [S' [C 0] [S [NP [Pro I]] [VP [V bought] [NP 0]]]]] [VP [V is] [AP [A good]]]]",
+                explanation: "Mệnh đề quan hệ bị ẩn đại từ quan hệ: giữ nút C với ký hiệu rỗng 0 (S' -> C S) và vị trí tân ngữ bị lược bỏ là NP -> 0."
+            },
+            {
+                label: "Subordinate Adv. Clause",
+                sentence: "Although we avoided the crowds, we visited the Olympics.",
+                framework: "Hue Grammar",
+                brackets: "[S [S'1 [C Although] [S1 [NP [Pro we]] [VP [V avoided] [NP [Det the] [N crowds]]]]] [S'2 [C ,] [S2 [NP [Pro we]] [VP [V visited] [NP [Det the] [N Olympics]]]]]]",
+                explanation: "Câu phức có mệnh đề trạng ngữ đứng đầu: S -> S'1 S'2. Dấu phẩy đặt dưới nút C của S'2."
+            },
+            {
+                label: "Coordinate Clause",
+                sentence: "Theodora is a saint but she has no patience.",
+                framework: "Hue Grammar",
+                brackets: "[S [S'1 [C 0] [S1 [NP [N Theodora]] [VP [V is] [NP [Det a] [N saint]]]]] [S'2 [C but] [S2 [NP [Pro she]] [VP [V has] [NP [Det no] [N patience]]]]]]",
+                explanation: "Câu ghép đối xứng S -> S'1 S'2. Vế đầu không có liên từ nên đặt ký hiệu rỗng 0 dưới C."
+            }
+        ];
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-msg');
+            if (!toast || !toastMsg) return;
+            toastMsg.textContent = msg;
+            toast.classList.remove('opacity-0', 'translate-y-2', 'pointer-events-none');
+            clearTimeout(showToast.timer);
+            showToast.timer = setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2', 'pointer-events-none');
+            }, 2200);
+        }
+
+        function switchTab(tab) {
+            const tabAi = document.getElementById('tab-ai');
+            const tabBracket = document.getElementById('tab-bracket');
+            const panelAi = document.getElementById('panel-ai');
+            const panelBracket = document.getElementById('panel-bracket');
+
+            if (tab === 'ai') {
+                tabAi.className = "py-2 px-3 text-xs font-semibold rounded-lg bg-white text-indigo-700 shadow-sm transition cursor-pointer";
+                tabBracket.className = "py-2 px-3 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer";
+                panelAi.classList.remove('hidden');
+                panelBracket.classList.add('hidden');
+            } else {
+                tabBracket.className = "py-2 px-3 text-xs font-semibold rounded-lg bg-white text-indigo-700 shadow-sm transition cursor-pointer";
+                tabAi.className = "py-2 px-3 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer";
+                panelBracket.classList.remove('hidden');
+                panelAi.classList.add('hidden');
+            }
+        }
+
+        function renderPresets() {
+            const container = document.getElementById('presets-container');
+            if (!container) return;
+            container.innerHTML = '';
+            PRESETS.forEach(p => {
+                const btn = document.createElement('button');
+                btn.className = "px-2.5 py-1 text-[11px] font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 rounded-lg border border-slate-200 hover:border-indigo-200 transition cursor-pointer";
+                btn.textContent = p.label;
+                btn.onclick = () => {
+                    document.getElementById('sentence-input').value = p.sentence;
+                    document.getElementById('bracket-input').value = p.brackets;
+                    document.getElementById('explanation-text').innerHTML = p.explanation;
+                    const radio = document.querySelector(`input[name="framework"][value="${p.framework}"]`);
+                    if (radio) radio.checked = true;
+                    resetView();
+                    renderTree();
+                };
+                container.appendChild(btn);
+            });
+        }
+
+        // ============================================================
+        // 2. AI SENTENCE ANALYZER (GEMINI)
+        // ============================================================
+        async function analyzeWithAI() {
+            const sentence = document.getElementById('sentence-input').value.trim();
+            if (!sentence) {
+                showToast("Vui lòng nhập một câu tiếng Anh!");
+                return;
+            }
+            const framework = document.querySelector('input[name="framework"]:checked')?.value || "Hue Grammar";
+            const notes = document.getElementById('course-notes').value.trim();
+
+            const btn = document.getElementById('analyze-btn');
+            const icon = document.getElementById('analyze-icon');
+            const spinner = document.getElementById('analyze-spinner');
+            const text = document.getElementById('analyze-text');
+
+            btn.disabled = true;
+            icon.classList.add('hidden');
+            spinner.classList.remove('hidden');
+            text.textContent = "Analyzing...";
+
+            let rules = "";
+            if (framework === "Hue Grammar") {
+                rules = `Follow the exact conventions of "An Introduction to English Grammar: Morphology and Syntax" (Trương Bạch Lê & Thân Trọng Liên Nhân, Hue University) with the user's strict overrides:
+- STRICT BINARY BRANCHING: Every parent node MUST have at most 2 children (never 3 branches!).
+- DO NOT USE V' or N' or N'': Use nested VP nodes for binary branching (e.g., [VP [VP [V ...] [NP ...]] [PP ...]]) and nested NP nodes (e.g., [NP [Det a] [NP [N cambric] [N shirt]]]). Use N1 / N2 for compound nouns.
+- DO NOT USE "I" (Inflection) AS A LABEL: ALWAYS use "Aux" for auxiliaries, modals, passive "be", negative contractions, non-finite "to", and auxiliary traces (e.g., [Pred.P/VP [Aux are] [VP ...]], [Aux (t)_i], [Aux 0]).
+- SELECTIVE USE OF EMPTY SYMBOL "0" (DO NOT force "0" on every sentence): ONLY use "0" when strictly needed in the following cases:
+  1. Relative clauses with omitted/hidden relative pronoun or complementizer (e.g., "The book I bought" -> [NP [NP [Det The] [N book]] [S' [C 0] [S [NP [Pro I]] [VP [V bought] [NP 0]]]]]).
+  2. Reduced relative clauses (V-ing / V-en) -> wrap in [S' [C 0] [S [NP 0] [VP ...]]].
+  3. Compound sentences (or coordinate clauses) that require symmetric S' structure -> put [C 0] in the first clause when it has no conjunction (e.g., [S [S'1 [C 0] [S1 ...]] [S'2 [C but] [S2 ...]]]).
+  Do NOT insert unnecessary "0" nodes in simple declarative sentences or sentences that don't fit these cases.
+- KEEP CONTRACTIONS INTACT: Do NOT split negative contractions (keep "didn't", "don't", "can't", "won't", "isn't", "haven't" as a single leaf token under Aux).
+- Use S as root (S -> NP VP), Pro for standalone pronouns, Det for determiners/possessives before nouns, Prep for prepositions, Deg for degree modifiers.
+- For phrasal verbs, use VP -> V prt.
+- For subordinate/embedded/coordinate clauses, use S' -> C S (use ',' under C when separated by a comma).
+- For Yes/No questions: S -> Q S', move aux to C with index _i and leave (t)_i under Aux.
+- For Wh-questions: S -> Q S', move Wh-phrase to Q with index _j and aux to C with index _i, leaving (t)_j and (t)_i.`;
+            } else {
+                rules = `Use standard ${framework} syntax tree conventions with labeled bracket notation. Prefer binary branching.`;
+            }
+
+            const prompt = `Analyze the English sentence into labeled bracket notation.
+Sentence: "${sentence}"
+Framework: ${framework}
+${rules}
+${notes ? `Additional course notes: ${notes}` : ""}
+
+Respond ONLY with valid JSON in this exact format (no markdown fences):
+{"brackets": "[S ...]", "explanation": "Brief Vietnamese explanation of the tree structure."}`;
+
+            try {
+                const apiKey = "";
+                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: prompt }] }],
+                        generationConfig: { responseMimeType: "application/json" }
+                    })
+                });
+
+                if (!res.ok) throw new Error(`API error: ${res.status}`);
+                const data = await res.json();
+                let rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+                // Clean optional markdown fences and fix unescaped backslashes
+                rawText = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+                let parsed;
+                try {
+                    parsed = JSON.parse(rawText);
+                } catch (parseErr) {
+                    const sanitized = rawText.replace(/\\(?!["\\/bfnrtu])/g, '\\\\').replace(/\\u(?![0-9a-fA-F]{4})/g, '\\\\u');
+                    parsed = JSON.parse(sanitized);
+                }
+
+                if (parsed.brackets) {
+                    document.getElementById('bracket-input').value = parsed.brackets;
+                }
+                if (parsed.explanation) {
+                    document.getElementById('explanation-text').textContent = parsed.explanation;
+                }
+                resetView();
+                renderTree();
+                showToast("Tree generated!");
+            } catch (err) {
+                console.error(err);
+                showToast("Không thể gọi AI lúc này. Hãy thử chọn ví dụ mẫu hoặc sửa ở Bracket Editor.");
+            } finally {
+                btn.disabled = false;
+                icon.classList.remove('hidden');
+                spinner.classList.add('hidden');
+                text.textContent = "Generate Syntax Tree";
+            }
+        }
+
+        // ============================================================
+        // 4. BRACKET NOTATION PARSER
+        // ============================================================
+        function parseBrackets(str) {
+            const input = str.trim();
+            if (!input) throw new Error("Bracket notation is empty.");
+            if (!input.startsWith('[')) throw new Error("Expression must start with '['.");
+
+            let i = 0;
+            function skipWS() {
+                while (i < input.length && /\s/.test(input[i])) i++;
+            }
+
+            function parseNode() {
+                skipWS();
+                if (input[i] !== '[') {
+                    // Leaf token (word or trace)
+                    let start = i;
+                    while (i < input.length && !/[\s\[\]]/.test(input[i])) i++;
+                    const label = input.slice(start, i);
+                    if (!label) throw new Error(`Unexpected character at position ${i}`);
+                    return { label, isTriangle: false, isLeaf: true, children: [] };
+                }
+
+                i++; // consume '['
+                skipWS();
+                let isTriangle = false;
+                if (input[i] === '^') {
+                    isTriangle = true;
+                    i++;
+                }
+
+                let start = i;
+                while (i < input.length && !/[\s\[\]]/.test(input[i])) i++;
+                const label = input.slice(start, i);
+                if (!label) throw new Error(`Missing node label after '[' at position ${i}`);
+
+                const children = [];
+                skipWS();
+
+                if (isTriangle) {
+                    // Consume raw text until matching ']'
+                    let textStart = i;
+                    while (i < input.length && input[i] !== ']') i++;
+                    const leafText = input.slice(textStart, i).trim();
+                    if (leafText) {
+                        children.push({ label: leafText, isTriangle: false, isLeaf: true, children: [] });
+                    }
+                } else {
+                    while (i < input.length && input[i] !== ']') {
+                        children.push(parseNode());
+                        skipWS();
+                    }
+                }
+
+                if (input[i] !== ']') throw new Error(`Unclosed '[' for node "${label}".`);
+                i++; // consume ']'
+                return { label, isTriangle, isLeaf: false, children };
+            }
+
+            const root = parseNode();
+            skipWS();
+            if (i < input.length) {
+                throw new Error(`Unexpected trailing characters starting at: "${input.slice(i, i + 12)}"`);
+            }
+            return root;
+        }
+
+        // ============================================================
+        // 5. BINARY BRANCHING HELPERS & SVG TREE RENDERER
+        // ============================================================
+        function autoBinarize(node) {
+            if (!node || node.isLeaf) return node;
+            node.children = node.children.map(autoBinarize);
+            // Left-branching binarization: group first 2 children into an intermediate node <label>'
+            while (node.children.length > 2) {
+                const first = node.children.shift();
+                const second = node.children.shift();
+                let interLabel;
+                if (node.label === 'VP' && first.label && first.label.startsWith('V')) {
+                    interLabel = "VP";
+                } else if (node.label === 'NP' && first.label && (first.label.startsWith('N') || first.label === 'Det')) {
+                    interLabel = "NP";
+                } else {
+                    interLabel = node.label.endsWith("'") ? node.label : node.label + "'";
+                }
+                const intermediate = {
+                    label: interLabel,
+                    isTriangle: false,
+                    isLeaf: false,
+                    children: [first, second]
+                };
+                node.children.unshift(intermediate);
+            }
+            return node;
+        }
+
+        function findTernaryCount(node) {
+            if (!node || node.isLeaf) return 0;
+            let count = node.children.length > 2 ? 1 : 0;
+            node.children.forEach(c => { count += findTernaryCount(c); });
+            return count;
+        }
+
+        function getFontFamily() {
+            const val = document.getElementById('opt-font').value;
+            if (val === 'sans') return "'Inter', sans-serif";
+            if (val === 'mono') return "'JetBrains Mono', monospace";
+            return "'STIX Two Text', Georgia, 'Times New Roman', serif";
+        }
+
+        function measureTextWidth(text, fontFamily, fontSize, isBold = false) {
+            const canvas = measureTextWidth.canvas || (measureTextWidth.canvas = document.createElement('canvas'));
+            const ctx = canvas.getContext('2d');
+            ctx.font = `${isBold ? '600 ' : ''}${fontSize}px ${fontFamily}`;
+            return ctx.measureText(text).width;
+        }
+
+        function renderTree() {
+            const input = document.getElementById('bracket-input').value;
+            const statusEl = document.getElementById('bracket-status');
+            const errEl = document.getElementById('bracket-error');
+            const binaryBadge = document.getElementById('binary-badge');
+            const autoBin = document.getElementById('opt-autobinarize')?.checked ?? true;
+            const svg = document.getElementById('syntax-svg');
+
+            let root;
+            try {
+                root = parseBrackets(input);
+                if (autoBin) {
+                    root = autoBinarize(root);
+                }
+                statusEl.textContent = "Valid";
+                statusEl.className = "text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700";
+                errEl.classList.add('hidden');
+            } catch (e) {
+                statusEl.textContent = "Syntax Error";
+                statusEl.className = "text-[11px] font-medium px-2 py-0.5 rounded-full bg-rose-50 text-rose-700";
+                errEl.textContent = e.message;
+                errEl.classList.remove('hidden');
+                return;
+            }
+
+            // Update binary branching status badge
+            const ternaryCount = findTernaryCount(root);
+            if (binaryBadge) {
+                if (ternaryCount === 0) {
+                    binaryBadge.textContent = "✓ Binary (≤2 branches/node)";
+                    binaryBadge.className = "inline-flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-sm";
+                } else {
+                    binaryBadge.textContent = `⚠ ${ternaryCount} node(s) have >2 branches`;
+                    binaryBadge.className = "inline-flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 shadow-sm";
+                }
+            }
+
+            const fontFamily = getFontFamily();
+            const nodeSpacing = parseInt(document.getElementById('opt-spacing').value, 10);
+            const levelHeight = parseInt(document.getElementById('opt-height').value, 10);
+            const showArrows = document.getElementById('opt-arrows').checked;
+            const showTerminals = document.getElementById('opt-terminals').checked;
+            const fontSize = 15;
+
+            // Compute widths bottom-up (Reingold-Tilford inspired non-overlapping layout)
+            function computeMetrics(node, depth = 0) {
+                node.depth = depth;
+                node.textWidth = Math.max(22, measureTextWidth(node.label.replace(/[_^]([a-z0-9]+)/i, '$1'), fontFamily, fontSize, !node.isLeaf) + 12);
+
+                if (node.isLeaf || node.children.length === 0) {
+                    node.subtreeWidth = node.textWidth;
+                } else {
+                    let totalChildrenWidth = 0;
+                    node.children.forEach((child, idx) => {
+                        computeMetrics(child, depth + 1);
+                        totalChildrenWidth += child.subtreeWidth;
+                        if (idx > 0) totalChildrenWidth += nodeSpacing;
+                    });
+                    node.subtreeWidth = Math.max(node.textWidth, totalChildrenWidth);
+                }
+            }
+
+            let maxDepth = 0;
+            function assignCoords(node, leftX) {
+                if (node.depth > maxDepth) maxDepth = node.depth;
+                node.y = node.depth * levelHeight + 36;
+                if (node.isLeaf || node.children.length === 0) {
+                    node.x = leftX + node.subtreeWidth / 2;
+                } else {
+                    let totalChildrenWidth = node.children.reduce((sum, c, idx) => sum + c.subtreeWidth + (idx > 0 ? nodeSpacing : 0), 0);
+                    let childStartX = leftX + (node.subtreeWidth - totalChildrenWidth) / 2;
+                    node.children.forEach(child => {
+                        assignCoords(child, childStartX);
+                        childStartX += child.subtreeWidth + nodeSpacing;
+                    });
+                    const first = node.children[0];
+                    const last = node.children[node.children.length - 1];
+                    node.x = (first.x + last.x) / 2;
+                }
+            }
+
+            computeMetrics(root, 0);
+            const paddingX = 48;
+            assignCoords(root, paddingX);
+
+            const svgWidth = root.subtreeWidth + paddingX * 2;
+            const svgHeight = (maxDepth + 1) * levelHeight + (showArrows ? 95 : 40);
+
+            svg.setAttribute('width', svgWidth);
+            svg.setAttribute('height', svgHeight);
+            svg.setAttribute('viewBox', `0 0 ${svgWidth} ${svgHeight}`);
+
+            const SVG_NS = "http://www.w3.org/2000/svg";
+            svg.innerHTML = '';
+
+            // Arrowhead marker definition
+            const defs = document.createElementNS(SVG_NS, 'defs');
+            const marker = document.createElementNS(SVG_NS, 'marker');
+            marker.setAttribute('id', 'arrowhead');
+            marker.setAttribute('markerWidth', '8');
+            marker.setAttribute('markerHeight', '6');
+            marker.setAttribute('refX', '7');
+            marker.setAttribute('refY', '3');
+            marker.setAttribute('orient', 'auto');
+            const poly = document.createElementNS(SVG_NS, 'polygon');
+            poly.setAttribute('points', '0 0, 8 3, 0 6');
+            poly.setAttribute('fill', '#4f46e5');
+            marker.appendChild(poly);
+            defs.appendChild(marker);
+            svg.appendChild(defs);
+
+            const edgesGroup = document.createElementNS(SVG_NS, 'g');
+            const arrowsGroup = document.createElementNS(SVG_NS, 'g');
+            const nodesGroup = document.createElementNS(SVG_NS, 'g');
+            svg.appendChild(edgesGroup);
+            svg.appendChild(arrowsGroup);
+            svg.appendChild(nodesGroup);
+
+            const antecedents = {};
+            const traces = [];
+
+            function drawSubtree(node) {
+                // Collect coindexed antecedents & traces for movement arrows (supports t_i, (t)_i, and (t)^1)
+                const traceMatch = node.label.match(/^\(?t\)?[_^]([a-z0-9]+)$/i);
+                const indexMatch = node.label.match(/^(.+)[_^]([a-z0-9]+)$/i);
+                if (traceMatch) {
+                    traces.push({ idx: traceMatch[1], node });
+                } else if (indexMatch) {
+                    antecedents[indexMatch[2]] = node;
+                }
+
+                // Draw edges to children
+                if (node.isTriangle && node.children.length === 1) {
+                    const child = node.children[0];
+                    const halfW = Math.max(20, child.textWidth / 2 - 4);
+                    const polygon = document.createElementNS(SVG_NS, 'polygon');
+                    polygon.setAttribute('points', `${node.x},${node.y + 8} ${child.x - halfW},${child.y - 14} ${child.x + halfW},${child.y - 14}`);
+                    polygon.setAttribute('fill', 'none');
+                    polygon.setAttribute('stroke', '#334155');
+                    polygon.setAttribute('stroke-width', '1.25');
+                    edgesGroup.appendChild(polygon);
+                } else {
+                    node.children.forEach(child => {
+                        if (!child.isLeaf || showTerminals) {
+                            const line = document.createElementNS(SVG_NS, 'line');
+                            line.setAttribute('x1', node.x);
+                            line.setAttribute('y1', node.y + 8);
+                            line.setAttribute('x2', child.x);
+                            line.setAttribute('y2', child.y - 14);
+                            line.setAttribute('stroke', '#334155');
+                            line.setAttribute('stroke-width', '1.25');
+                            edgesGroup.appendChild(line);
+                        }
+                    });
+                }
+
+                // Draw node text with subscript formatting for _i, _j or ^1, ^2
+                const textEl = document.createElementNS(SVG_NS, 'text');
+                textEl.setAttribute('x', node.x);
+                textEl.setAttribute('y', node.y);
+                textEl.setAttribute('text-anchor', 'middle');
+                textEl.setAttribute('font-family', fontFamily);
+                textEl.setAttribute('font-size', fontSize);
+                textEl.setAttribute('fill', node.isLeaf ? '#0f172a' : '#1e293b');
+                if (!node.isLeaf) {
+                    textEl.setAttribute('font-weight', '600');
+                } else if (traceMatch) {
+                    textEl.setAttribute('font-style', 'italic');
+                    textEl.setAttribute('fill', '#4f46e5');
+                } else {
+                    textEl.setAttribute('font-style', 'italic');
+                }
+
+                const match = node.label.match(/^([^_^]+)[_^]([a-z0-9]+)$/i);
+                if (match) {
+                    textEl.textContent = match[1];
+                    const tspan = document.createElementNS(SVG_NS, 'tspan');
+                    tspan.setAttribute('font-size', '10');
+                    tspan.setAttribute('dy', node.label.includes('^') ? '-4' : '3');
+                    tspan.textContent = match[2];
+                    textEl.appendChild(tspan);
+                } else if (node.label === '0') {
+                    textEl.textContent = '0';
+                    textEl.setAttribute('fill', '#64748b');
+                } else {
+                    textEl.textContent = node.label;
+                }
+                nodesGroup.appendChild(textEl);
+
+                node.children.forEach(drawSubtree);
+            }
+
+            drawSubtree(root);
+
+            // Draw dashed curved movement arrows
+            if (showArrows) {
+                traces.forEach((tr, k) => {
+                    const target = antecedents[tr.idx];
+                    if (!target) return;
+                    const x1 = tr.node.x;
+                    const y1 = tr.node.y + 10;
+                    const x2 = target.x;
+                    const y2 = target.isLeaf ? target.y + 12 : target.y + 14;
+                    const arcBottom = Math.max(y1, y2) + 46 + (k * 20);
+
+                    const path = document.createElementNS(SVG_NS, 'path');
+                    path.setAttribute('d', `M ${x1} ${y1} C ${x1} ${arcBottom}, ${x2} ${arcBottom}, ${x2} ${y2}`);
+                    path.setAttribute('fill', 'none');
+                    path.setAttribute('stroke', '#4f46e5');
+                    path.setAttribute('stroke-width', '1.4');
+                    path.setAttribute('stroke-dasharray', '4,3');
+                    path.setAttribute('marker-end', 'url(#arrowhead)');
+                    arrowsGroup.appendChild(path);
+                });
+            }
+        }
+
+        // ============================================================
+        // 6. PAN & ZOOM INTERACTION
+        // ============================================================
+        function updateTransform() {
+            document.getElementById('tree-transform-layer').style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+            document.getElementById('zoom-label').textContent = Math.round(zoom * 100) + '%';
+        }
+
+        function adjustZoom(delta) {
+            zoom = Math.min(2.5, Math.max(0.4, zoom + delta));
+            updateTransform();
+        }
+
+        function resetView() {
+            panX = 0; panY = 0; zoom = 1;
+            updateTransform();
+        }
+
+        function setupPanZoom() {
+            const viewport = document.getElementById('tree-viewport');
+            viewport.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                dragStartX = e.clientX - panX;
+                dragStartY = e.clientY - panY;
+            });
+            window.addEventListener('mousemove', (e) => {
+                if (!isDragging) return;
+                panX = e.clientX - dragStartX;
+                panY = e.clientY - dragStartY;
+                updateTransform();
+            });
+            window.addEventListener('mouseup', () => { isDragging = false; });
+            viewport.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                adjustZoom(e.deltaY < 0 ? 0.08 : -0.08);
+            }, { passive: false });
+        }
+
+        // ============================================================
+        // 7. EXPORT & COPY UTILITIES
+        // ============================================================
+        function copyToClipboard(text, message) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            showToast(message);
+        }
+
+        function copyBracketNotation() {
+            const text = document.getElementById('bracket-input').value.trim();
+            copyToClipboard(text, "Copied labeled bracket notation!");
+        }
+
+        function copyLatexForest() {
+            const raw = document.getElementById('bracket-input').value.trim();
+            const forestCode = `\\usepackage{forest}\n\n\\begin{forest}\n  for tree={parent anchor=south, child anchor=north}\n  ${raw}\n\\end{forest}`;
+            copyToClipboard(forestCode, "Copied LaTeX forest code!");
+        }
+
+        function downloadSVG() {
+            const svg = document.getElementById('syntax-svg');
+            const serializer = new XMLSerializer();
+            let source = serializer.serializeToString(svg);
+            if (!source.match(/^<svg[^>]+xmlns="http\:\/\/www\.w3\.org\/2000\/svg"/)) {
+                source = source.replace(/^<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
+            }
+            const blob = new Blob([source], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'syntax-tree.svg';
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast("Downloaded vector SVG!");
+        }
+
+        function downloadPNG() {
+            const svg = document.getElementById('syntax-svg');
+            const width = parseFloat(svg.getAttribute('width'));
+            const height = parseFloat(svg.getAttribute('height'));
+            const scale = 2; // crisp 2x resolution
+
+            const serializer = new XMLSerializer();
+            const source = serializer.serializeToString(svg);
+            const img = new Image();
+            const svgBlob = new Blob([source], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(svgBlob);
+
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                canvas.width = width * scale;
+                canvas.height = height * scale;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.scale(scale, scale);
+                ctx.drawImage(img, 0, 0);
+                URL.revokeObjectURL(url);
+
+                const a = document.createElement('a');
+                a.href = canvas.toDataURL('image/png');
+                a.download = 'syntax-tree.png';
+                a.click();
+                showToast("Downloaded crisp 2x PNG!");
+            };
+            img.src = url;
+        }
+
+        // ============================================================
+        // 8. WINDOW ONLOAD BOOTSTRAP
+        // ============================================================
+        window.onload = function () {
+            renderPresets();
+            setupPanZoom();
+            const bracketInput = document.getElementById('bracket-input');
+            if (bracketInput) {
+                bracketInput.value = PRESETS[0].brackets;
+                bracketInput.addEventListener('input', renderTree);
+            }
+            document.getElementById('sentence-input').value = PRESETS[0].sentence;
+            document.getElementById('explanation-text').innerHTML = PRESETS[0].explanation;
+            renderTree();
+        };
+    </script>
+</body>
+</html>
