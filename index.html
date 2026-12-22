@@ -166,6 +166,19 @@
                     <input id="course-notes" type="text" placeholder="e.g., show wh-movement traces, use AUX for modals..." class="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition">
                 </div>
 
+                <!-- Gemini API Key (Local Only) -->
+                <div>
+                    <label for="gemini-api-key" class="block text-xs font-semibold text-slate-700 mb-1.5">
+                        Gemini API Key <span class="font-normal text-slate-400">(Chỉ lưu trên trình duyệt máy bạn)</span>
+                    </label>
+                    <div class="flex items-center gap-2">
+                        <input id="gemini-api-key" type="password" placeholder="Dán key AIza... khi chạy trên GitHub Pages / Offline" class="flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition">
+                        <button type="button" onclick="saveApiKey()" class="px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl border border-slate-200 transition cursor-pointer shrink-0">
+                            Lưu Key
+                        </button>
+                    </div>
+                </div>
+
                 <button id="analyze-btn" onclick="analyzeWithAI()" class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white text-sm font-semibold rounded-xl shadow-md shadow-indigo-200 flex items-center justify-center gap-2 transition cursor-pointer">
                     <svg id="analyze-icon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
                     <svg id="analyze-spinner" class="w-4 h-4 animate-spin hidden" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
@@ -429,12 +442,33 @@
         // ============================================================
         // 2. AI SENTENCE ANALYZER (GEMINI)
         // ============================================================
+        function saveApiKey() {
+            const keyInput = document.getElementById('gemini-api-key');
+            const val = (keyInput?.value || '').trim();
+            if (!val) {
+                localStorage.removeItem('syntaxtree_gemini_key');
+                showToast("Đã xóa API Key khỏi trình duyệt.");
+                return;
+            }
+            localStorage.setItem('syntaxtree_gemini_key', val);
+            showToast("Đã lưu Gemini API Key vào trình duyệt máy bạn!");
+        }
+
         async function analyzeWithAI() {
             const sentence = document.getElementById('sentence-input').value.trim();
             if (!sentence) {
                 showToast("Vui lòng nhập một câu tiếng Anh!");
                 return;
             }
+
+            const keyInput = document.getElementById('gemini-api-key');
+            const apiKey = (keyInput?.value || localStorage.getItem('syntaxtree_gemini_key') || '').trim();
+            if (!apiKey) {
+                showToast("Vui lòng dán Gemini API Key (AIza...) rồi bấm Lưu Key!");
+                if (keyInput) keyInput.focus();
+                return;
+            }
+
             const framework = document.querySelector('input[name="framework"]:checked')?.value || "Hue Grammar";
             const notes = document.getElementById('course-notes').value.trim();
 
@@ -479,8 +513,7 @@ Respond ONLY with valid JSON in this exact format (no markdown fences):
 {"brackets": "[S ...]", "explanation": "Brief Vietnamese explanation of the tree structure."}`;
 
             try {
-                const apiKey = "";
-                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`, {
+                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -489,7 +522,10 @@ Respond ONLY with valid JSON in this exact format (no markdown fences):
                     })
                 });
 
-                if (!res.ok) throw new Error(`API error: ${res.status}`);
+                if (!res.ok) {
+                    const errData = await res.json().catch(() => ({}));
+                    throw new Error(errData?.error?.message || `API error: ${res.status}`);
+                }
                 const data = await res.json();
                 let rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
                 // Clean optional markdown fences and fix unescaped backslashes
@@ -513,7 +549,7 @@ Respond ONLY with valid JSON in this exact format (no markdown fences):
                 showToast("Tree generated!");
             } catch (err) {
                 console.error(err);
-                showToast("Không thể gọi AI lúc này. Hãy thử chọn ví dụ mẫu hoặc sửa ở Bracket Editor.");
+                showToast("Lỗi gọi AI: " + (err.message || "Kiểm tra lại API Key hoặc mạng."));
             } finally {
                 btn.disabled = false;
                 icon.classList.remove('hidden');
@@ -974,6 +1010,11 @@ Respond ONLY with valid JSON in this exact format (no markdown fences):
         window.onload = function () {
             renderPresets();
             setupPanZoom();
+            const savedKey = localStorage.getItem('syntaxtree_gemini_key');
+            const keyInput = document.getElementById('gemini-api-key');
+            if (savedKey && keyInput) {
+                keyInput.value = savedKey;
+            }
             const bracketInput = document.getElementById('bracket-input');
             if (bracketInput) {
                 bracketInput.value = PRESETS[0].brackets;
